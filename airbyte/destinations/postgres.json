@@ -1,0 +1,19 @@
+{
+  "name": "ecommerce-warehouse-postgres",
+  "destinationDefinitionId": "25c5221d-dce2-4163-ade9-739ef790f503",
+  "workspaceId": "<your-workspace-id>",
+  "connectionConfiguration": {
+    "host": "postgres",
+    "port": 5432,
+    "database": "warehouse",
+    "username": "analytics",
+    "password": "analytics",
+    "schema": "public",
+    "ssl_mode": {
+      "mode": "disable"
+    },
+    "tunnel_method": {
+      "tunnel_method": "NO_TUNNEL"
+    }
+  }
+}

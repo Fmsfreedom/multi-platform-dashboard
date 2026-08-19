@@ -1,0 +1,15 @@
+name: 'ecommerce_warehouse'
+version: '1.0.0'
+config-version: 2
+
+# 连接配置在 profiles.yml 中定义
+profile: 'ecommerce_warehouse'
+
+model-paths: ["models"]
+
+models:
+  ecommerce_warehouse:
+    staging:
+      +materialized: view
+    marts:
+      +materialized: table

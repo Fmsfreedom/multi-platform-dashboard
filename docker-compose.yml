@@ -1,0 +1,134 @@
+# ============================================================
+# 现代数据栈全流程开源方案 —— Docker Compose
+#
+# 架构：Airbyte（抽取）→ Postgres（数据仓库）→ dbt（转换）→ Superset（可视化）
+#       Airflow（编排调度）
+#
+# 组件按 profile 分层，按需启动（8GB 内存建议只跑 core）：
+#   docker compose --profile core up -d          # Postgres 数据仓库（轻量，已实测）
+#   docker compose --profile airflow up -d       # + Airflow 编排
+#   docker compose --profile airbyte up -d       # + Airbyte 抽取
+#   docker compose --profile superset up -d      # + Superset BI
+#   全栈（需 16GB+ 内存）：--profile "*"
+#
+# 说明：dbt 为 CLI，不单独占用容器，由 Airflow worker 执行
+#       （或本地 `dbt run --project-dir dbt --profiles-dir dbt`）。
+# ============================================================
+version: "3.8"
+
+x-airflow-common: &airflow-common
+  image: apache/airflow:2.9.2
+  environment: &airflow-common-env
+    AIRFLOW__CORE__EXECUTOR: CeleryExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+    AIRFLOW__CELERY__RESULT_BACKEND: db+postgresql://airflow:airflow@postgres/airflow
+    AIRFLOW__CELERY__BROKER_URL: redis://redis:6379/0
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+  volumes:
+    - ./dags:/opt/airflow/dags
+    - ./logs:/opt/airflow/logs
+    - ./plugins:/opt/airflow/plugins
+    - .:/opt/airflow/dags/multi-platform-dashboard   # 挂载项目代码（含 dbt/）
+  depends_on:
+    - postgres
+    - redis
+  profiles: ["airflow"]
+
+services:
+  # ---------- 数据仓库：PostgreSQL（core） ----------
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: analytics
+      POSTGRES_PASSWORD: analytics
+      POSTGRES_DB: warehouse
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./warehouse/schema_postgres.sql:/docker-entrypoint-initdb.d/01_schema.sql
+    profiles: ["core", "airflow", "airbyte", "superset"]
+
+  # ---------- Airflow：编排（airflow） ----------
+  redis:
+    image: redis:7
+    ports:
+      - "6379:6379"
+    profiles: ["airflow"]
+
+  airflow-init:
+    <<: *airflow-common
+    command: version
+    environment:
+      <<: *airflow-common-env
+      _AIRFLOW_DB_UPGRADE: "true"
+      _AIRFLOW_WWW_USER_CREATE: "true"
+      _AIRFLOW_WWW_USER_USERNAME: admin
+      _AIRFLOW_WWW_USER_PASSWORD: admin
+
+  airflow-webserver:
+    <<: *airflow-common
+    command: webserver
+    ports:
+      - "8080:8080"
+
+  airflow-scheduler:
+    <<: *airflow-common
+    command: scheduler
+
+  airflow-worker:
+    <<: *airflow-common
+    command: celery worker
+
+  # ---------- Airbyte：数据抽取（airbyte） ----------
+  airbyte-db:
+    image: postgres:13
+    environment:
+      POSTGRES_USER: docker
+      POSTGRES_PASSWORD: docker
+      POSTGRES_DB: airbyte
+    profiles: ["airbyte"]
+
+  airbyte-server:
+    image: airbyte/server:0.63.0
+    environment:
+      DATABASE_URL: postgresql://docker:docker@airbyte-db:5432/airbyte
+      WORKSPACE_ROOT: /workspace
+    ports:
+      - "8001:8001"
+    volumes:
+      - airbyte-workspace:/workspace
+    depends_on:
+      - airbyte-db
+    profiles: ["airbyte"]
+
+  airbyte-webapp:
+    image: airbyte/webapp:0.63.0
+    ports:
+      - "8000:80"
+    environment:
+      API_URL: http://airbyte-server:8001/api
+    profiles: ["airbyte"]
+
+  # ---------- Superset：BI 可视化（superset） ----------
+  superset-db:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: superset
+      POSTGRES_PASSWORD: superset
+      POSTGRES_DB: superset
+    profiles: ["superset"]
+
+  superset:
+    image: apache/superset:latest
+    environment:
+      SUPERSET_SECRET_KEY: "CHANGE_ME"
+    ports:
+      - "8088:8088"
+    depends_on:
+      - superset-db
+    profiles: ["superset"]
+
+volumes:
+  pgdata:
+  airbyte-workspace:

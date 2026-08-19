@@ -1,0 +1,18 @@
+version: 2
+
+sources:
+  - name: raw
+    description: Airbyte 抽取到数据仓库的原始订单数据（raw 层）
+    schema: public
+    tables:
+      - name: fact_orders
+        description: 各平台订单事实表（异构字段已由 Airbyte/ETL 统一）
+        columns:
+          - name: platform_code
+            description: 平台编码（taobao/pdd/douyin/1688）
+          - name: gmv
+            description: 成交金额（元）
+          - name: buyer_id
+            description: 买家标识（脱敏）
+          - name: sku_id
+            description: SKU 标识

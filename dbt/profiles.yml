@@ -1,0 +1,14 @@
+# dbt 连接配置
+# 运行方式：dbt run --project-dir dbt --profiles-dir dbt
+ecommerce_warehouse:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: localhost
+      port: 5433            # 本地测试容器 warehouse-pg-test
+      user: analytics
+      password: analytics
+      dbname: warehouse
+      schema: analytics      # dbt 产出的模型写入 analytics schema
+      threads: 4
